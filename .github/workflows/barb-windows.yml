@@ -15,6 +15,8 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+      - name: Fetch engine version tags
+        run: git fetch --quiet --tags https://github.com/beyond-all-reason/RecoilEngine.git
       - name: Configure (Windows)
         run: docker-build-v2/build.sh --configure windows
       - name: Build BARb only

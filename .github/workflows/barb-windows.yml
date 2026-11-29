@@ -1,0 +1,43 @@
+# Builds only the BARb skirmish AI for Windows and packages it as BARb/ffa-test.
+name: Build BARb (Windows)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - barb-ffa
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout engine and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Configure (Windows)
+        run: docker-build-v2/build.sh --configure windows
+      - name: Build BARb only
+        # The debug-split step afterwards expects a full engine install and
+        # fails on a single-target build; the package step checks the result.
+        run: docker-build-v2/build.sh --compile windows --target BARb || true
+      - name: Package BARb/ffa-test
+        run: |
+          set -e
+          dll=$(find build-amd64-windows -name SkirmishAI.dll -path '*BARb*' | head -1)
+          if [ -z "$dll" ]; then echo "SkirmishAI.dll was not built"; exit 1; fi
+          sudo apt-get install -y -qq binutils-mingw-w64-x86-64
+          mkdir -p pkg/BARb/ffa-test
+          cp "$dll" pkg/BARb/ffa-test/
+          x86_64-w64-mingw32-strip --strip-debug pkg/BARb/ffa-test/SkirmishAI.dll
+          cp -r AI/Skirmish/BARb/data/. pkg/BARb/ffa-test/
+          sed -i "s/value  = 'stable', -- AI version/value  = 'ffa-test', -- AI version/" pkg/BARb/ffa-test/AIInfo.lua
+          grep -q "'ffa-test'" pkg/BARb/ffa-test/AIInfo.lua
+          git -C AI/Skirmish/BARb log -1 --format='BARb commit %h %s' > pkg/BARb/ffa-test/BUILD-INFO.txt
+          git log -1 --format='Engine commit %h %cd' >> pkg/BARb/ffa-test/BUILD-INFO.txt
+          ls -l pkg/BARb/ffa-test
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: BARb-ffa-test
+          path: pkg

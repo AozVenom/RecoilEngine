@@ -18,9 +18,7 @@ jobs:
       - name: Configure (Windows)
         run: docker-build-v2/build.sh --configure windows
       - name: Build BARb only
-        # The debug-split step afterwards expects a full engine install and
-        # fails on a single-target build; the package step checks the result.
-        run: docker-build-v2/build.sh --compile windows --target BARb || true
+        run: mkdir -p build-amd64-windows/install && docker-build-v2/build.sh --compile windows --target BARb
       - name: Package BARb/ffa-test
         run: |
           set -e

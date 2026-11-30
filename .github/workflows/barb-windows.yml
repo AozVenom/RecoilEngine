@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 0
           submodules: recursive
       - name: Fetch engine version tags
-        run: git fetch --quiet --tags https://github.com/beyond-all-reason/RecoilEngine.git
+        run: git fetch --quiet --tags --no-recurse-submodules https://github.com/beyond-all-reason/RecoilEngine.git
       - name: Switch engine to the game's version, keep our BARb
         run: |
           set -e

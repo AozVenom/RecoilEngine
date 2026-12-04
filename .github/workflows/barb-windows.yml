@@ -2,59 +2,63 @@
 # packages it as its own AI, BARbFFA/ffa-test.
 name: Build BARb (Windows)
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - barb-ffa
+  workflow_dispatch:
+  push:
+    branches:
+      - barb-ffa
 env:
-  ENGINE_TAG: "2026.09.03"
+  ENGINE_TAG: "2026.09.03"
+  BARB_REPO: "https://github.com/AozVenom/CircuitAI.git"
+  BARB_BRANCH: "ffa-survival"
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - name: Checkout engine and submodules
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          submodules: recursive
-      - name: Fetch engine version tags
-        run: git fetch --quiet --tags --no-recurse-submodules https://github.com/beyond-all-reason/RecoilEngine.git
-      - name: Switch engine to the game's version, keep our BARb
-        run: |
-          set -e
-          SHA=$(git rev-parse HEAD:AI/Skirmish/BARb)
-          git checkout -q "$ENGINE_TAG"
-          git -c "submodule.AI/Skirmish/BARb.update=none" submodule update --init --recursive
-          git -C AI/Skirmish/BARb checkout -q "$SHA"
-          git update-index --cacheinfo "160000,$SHA,AI/Skirmish/BARb"
-          git describe --tags
-          git submodule status | grep BARb
-      - name: Configure (Windows)
-        run: docker-build-v2/build.sh --configure windows
-      - name: Build BARb only
-        run: mkdir -p build-amd64-windows/install && docker-build-v2/build.sh --compile windows --target BARb
-      - name: Package BARbFFA/ffa-test
-        run: |
-          set -e
-          dll=$(find build-amd64-windows -name SkirmishAI.dll -path '*BARb*' | head -1)
-          if [ -z "$dll" ]; then echo "SkirmishAI.dll was not built"; exit 1; fi
-          sudo apt-get install -y -qq binutils-mingw-w64-x86-64
-          out=pkg/BARbFFA/ffa-test
-          mkdir -p $out
-          cp "$dll" $out/
-          x86_64-w64-mingw32-strip --strip-debug $out/SkirmishAI.dll
-          cp -r AI/Skirmish/BARb/data/. $out/
-          sed -i "s/value  = 'BARb', -- AI name/value  = 'BARbFFA', -- AI name/" $out/AIInfo.lua
-          sed -i "s/value  = 'stable', -- AI version/value  = 'ffa-test', -- AI version/" $out/AIInfo.lua
-          sed -i "s/value  = 'BARbarIAn',/value  = 'BARbarIAn FFA',/" $out/AIInfo.lua
-          grep -q "'BARbFFA'" $out/AIInfo.lua
-          grep -q "'ffa-test'" $out/AIInfo.lua
-          git -C AI/Skirmish/BARb log -1 --format='BARb commit %h %s' > $out/BUILD-INFO.txt
-          echo "Engine $(git describe --tags) (install under engine/recoil_$ENGINE_TAG)" >> $out/BUILD-INFO.txt
-          ls -l $out
-      - name: Upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: BARbFFA-ffa-test-recoil_2026.09.03
-          path: pkg
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout engine and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Fetch engine version tags
+        run: git fetch --quiet --tags --no-recurse-submodules https://github.com/beyond-all-reason/RecoilEngine.git
+      - name: Switch engine to the game's version, use the latest BARb branch
+        run: |
+          set -e
+          git checkout -q "$ENGINE_TAG"
+          git -c "submodule.AI/Skirmish/BARb.update=none" submodule update --init --recursive
+          git -C AI/Skirmish/BARb fetch -q "$BARB_REPO" "$BARB_BRANCH"
+          git -C AI/Skirmish/BARb checkout -q FETCH_HEAD
+          SHA=$(git -C AI/Skirmish/BARb rev-parse HEAD)
+          git update-index --cacheinfo "160000,$SHA,AI/Skirmish/BARb"
+          git describe --tags
+          git -C AI/Skirmish/BARb log -1 --oneline
+          test -d AI/Skirmish/BARb/data/config/hard
+      - name: Configure (Windows)
+        run: docker-build-v2/build.sh --configure windows
+      - name: Build BARb only
+        run: mkdir -p build-amd64-windows/install && docker-build-v2/build.sh --compile windows --target BARb
+      - name: Package BARbFFA/ffa-test
+        run: |
+          set -e
+          dll=$(find build-amd64-windows -name SkirmishAI.dll -path '*BARb*' | head -1)
+          if [ -z "$dll" ]; then echo "SkirmishAI.dll was not built"; exit 1; fi
+          sudo apt-get install -y -qq binutils-mingw-w64-x86-64
+          out=pkg/BARbFFA/ffa-test
+          mkdir -p $out
+          cp "$dll" $out/
+          x86_64-w64-mingw32-strip --strip-debug $out/SkirmishAI.dll
+          cp -r AI/Skirmish/BARb/data/. $out/
+          sed -i "s/value  = 'BARb', -- AI name/value  = 'BARbFFA', -- AI name/" $out/AIInfo.lua
+          sed -i "s/value  = 'stable', -- AI version/value  = 'ffa-test', -- AI version/" $out/AIInfo.lua
+          sed -i "s/value  = 'BARbarIAn',/value  = 'BARbarIAn FFA',/" $out/AIInfo.lua
+          grep -q "'BARbFFA'" $out/AIInfo.lua
+          grep -q "'ffa-test'" $out/AIInfo.lua
+          git -C AI/Skirmish/BARb log -1 --format='BARb commit %h %s' > $out/BUILD-INFO.txt
+          echo "Engine $(git describe --tags) (install under engine/recoil_$ENGINE_TAG)" >> $out/BUILD-INFO.txt
+          ls -l $out
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: BARbFFA-ffa-test-recoil_2026.09.03
+          path: pkg
